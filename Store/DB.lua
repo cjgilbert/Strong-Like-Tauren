@@ -12,7 +12,7 @@ function DB.newAccount(now)
     created = now,
     settings = C.defaultSettings(),
     lib = { over = {}, custom = {}, seq = 0 },
-    body = { acc = 0, lastTick = now, stretchStart = now, rooted = 0, skipUntil = 0, earlyOffered = false,
+    body = { acc = 0, lastTick = now, stretchStart = now, rooted = 0, skipUntil = 0, earlyOffered = false, flightOfferAt = 0,
              rage = ns.Rage.new(40) },
     nudge = { lastAt = 0, ignored = 0, snoozeUntil = 0, pauseUntil = 0 },
     queue = { seq = 0, items = {} },

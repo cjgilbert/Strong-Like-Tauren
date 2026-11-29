@@ -1278,6 +1278,25 @@ do
   check(all:find("Revered: title Thunder Hoof, Totem skin Bloodhoof Gold  (next)", 1, true), "today: next standing is marked")
 end
 
+-- Flight offer: prompt and bonus Feat ---------------------------------------------------------------------------------
+print("-- flight offer")
+do
+  boot()
+  ns.UI.Prompts:FlightOffer()
+  local fo = _G.StrongLikeTaurenPromptOffer
+  check(fo and fo._shown, "flight offer prompt shown")
+  check(fo.b1._text == "Bonus Feat" and fo.b2._text == "Not now", "flight offer buttons")
+  check(not ns.Queue.get(ns.db.queue, "F"), "no Feat before accepting")
+  click(fo.b1)
+  local F = ns.Queue.get(ns.db.queue, "F")
+  check(F and F.flight, "Bonus Feat creates a flight Feat")
+  ns.UI.Totem:Show()
+  ns.UI.refreshAll()
+  check(_G.StrongLikeTaurenToast.title._text == "Bonus Feat of Strength", "bonus Feat toast title")
+  check(toastShown() and toastText() ~= "", "toast shown for the bonus Feat")
+end
+
+
 print(("ui-tests: %d passed, %d failed"):format(passed, failed))
 print(failed == 0 and "UI TESTS OK" or ("UI TESTS: " .. failed .. " failure(s)"))
 os.exit(failed == 0 and 0 or 1)

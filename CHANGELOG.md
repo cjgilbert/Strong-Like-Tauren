@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.15
+
+- New: starting a flight can offer an optional Bonus Feat of Strength to fill the wait. It uses no Rage and doesn't delay your next Feat, it's offered at most every 30 minutes, and declining costs nothing (Settings: Offer a bonus Feat when a flight starts).
+
 ## 0.1.14
 
 - New: Club rewards. Each reputation standing unlocks a title (from "the Couch-Bound" to "Strong Like Tauren"), Totem skins (Thunder Bluff at Friendly, Bloodhoof Gold at Revered, a glowing Exalted skin) and new Club chat lines. Pick your title and skin on the Today tab, which also lists every reward and when it unlocks.

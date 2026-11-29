@@ -66,6 +66,12 @@ ns.D.QUIPS = {
     L["Flight time! Perfect for a quick Walkabout."],
     L["Wind rider's got the reins. Your legs are free."],
   },
+  flight = {
+    L["Flight time! A bonus Feat of Strength while the wind rider flies?"],
+    L["Long flight ahead. Squeeze in a bonus Feat?"],
+    L["The wind rider does the work. Want a bonus Feat meanwhile?"],
+    L["Nothing to do but wait. A bonus Feat, perhaps?"],
+  },
   rest = {
     L["You feel rested. So do your legs. Use them."],
     L["A cozy inn. A perfect moment to move."],

@@ -654,6 +654,80 @@ case("scheduler: a partial is logged as done-so-far and never owed", function()
   eq(ns.Queue.get(db.queue, "F"), nil, "item resolved, nothing owed")
 end)
 
+case("flight: bonus Feat offer on taxi, only when eligible", function()
+  local S = ns.Scheduler
+  local function fresh()
+    local db, env, now = T.world()
+    return db, env, now + 100
+  end
+  local db, env, t = fresh()
+  local m = S.moment(db, "taxi", t, idle(), env)
+  ok(findAct(m, "flightOffer") and not findAct(m, "offer"), "offer fires when eligible")
+  eq(db.body.flightOfferAt, t)
+  ok(not findAct(S.moment(db, "taxi", t + 29 * 60, idle(), env), "flightOffer"), "not within 30 min")
+  ok(findAct(S.moment(db, "taxi", t + 30 * 60, idle(), env), "flightOffer"), "again after 30 min")
+  ok(not findAct(S.moment(db, "rest", t + 3600, idle(), env), "flightOffer"), "only on taxi")
+  db, env, t = fresh()
+  db.settings.feat.flight = false
+  ok(not findAct(S.moment(db, "taxi", t, idle(), env), "flightOffer"), "setting off")
+  db, env, t = fresh()
+  db.body.restDay = U.dayKey(t, db.settings.dayStart)
+  ok(not findAct(S.moment(db, "taxi", t, idle(), env), "flightOffer"), "rest day")
+  db, env, t = fresh()
+  db.body.rage.v = 100
+  S.tick(db, t, idle(), env)
+  ok(ns.Queue.get(db.queue, "F"), "feat pending")
+  db.nudge.lastAt = t -- toast already shown
+  db.body.acc = 0
+  ok(not findAct(S.moment(db, "taxi", t + 5, idle(), env), "flightOffer"), "Feat pending")
+  db, env, t = fresh()
+  db.body.acc = db.settings.walk.every * 60 / 2 + 1
+  m = S.moment(db, "taxi", t, idle(), env)
+  ok(findAct(m, "offer") and not findAct(m, "flightOffer"), "Walkabout offer takes priority")
+  db, env, t = fresh()
+  db.body.earlyOffered = true
+  ns.Queue.upsertWalk(db.queue, t, 2, 0, function(mn) return { x = "walk", a = 120, l = 1, u = 120, walk = true } end)
+  db.nudge.lastAt = t
+  ok(not findAct(S.moment(db, "taxi", t + 5, idle(), env), "flightOffer"), "Walkabout pending")
+end)
+
+case("flight: bonus Feat costs no Rage; a real Feat converts it without +25%", function()
+  local S = ns.Scheduler
+  local db, env, t = T.world()
+  db.body.rage.v = 60
+  local lastFeat, rageV = db.body.rage.lastFeatAt, db.body.rage.v
+  local earn = ns.History.day(db, U.dayKey(t, db.settings.dayStart)).f.earn
+  local acts = S.flightFeat(db, t, env)
+  local F = ns.Queue.get(db.queue, "F")
+  ok(F and F.flight and #F.slots == db.settings.feat.slots, "flight Feat created")
+  eq(F.bonus, 0)
+  ok(findAct(acts, "toast") and findAct(acts, "toast").f == F, "toast returned")
+  eq(db.body.rage.v, rageV); eq(db.body.rage.lastFeatAt, lastFeat)
+  eq(ns.History.day(db, U.dayKey(t, db.settings.dayStart)).f.earn, earn)
+  eq(#S.flightFeat(db, t + 1, env), 0, "no second Feat")
+  -- earn a real Feat while it is pending
+  local amounts = {}
+  for i, sl in ipairs(F.slots) do amounts[i] = sl.a end
+  db.body.rage.v = 100
+  local ta = t + 600
+  acts = S.tick(db, ta, idle(), env)
+  local F2 = ns.Queue.get(db.queue, "F")
+  ok(F2 == F and not F.flight, "converted in place")
+  ok(not F.merged and (F.bonus or 0) == 0, "no +25%")
+  for i, sl in ipairs(F.slots) do eq(sl.a, amounts[i], "amount unchanged") end
+  ok(findAct(acts, "feat"), "feat action pushed")
+  ok(db.body.rage.v < 100, "Rage spent")
+  eq(ns.History.day(db, U.dayKey(ta, db.settings.dayStart)).f.earn, earn + 1)
+  eq(F.exp, ta + db.settings.feat.expireH * 3600)
+  -- completing a flight Feat counts like any Feat
+  local db2, env2, t2 = T.world()
+  S.flightFeat(db2, t2, env2)
+  local F3 = ns.Queue.get(db2.queue, "F")
+  for i = 1, #F3.slots do S.complete(db2, F3.id, i, nil, t2 + 30 + i, env2) end
+  eq(ns.Queue.get(db2.queue, "F"), nil, "resolved")
+  ok(db2.prog.rep > 0, "rep earned")
+end)
+
 case("scheduler: quiet in combat and dungeons, nudges once free", function()
   local db, env, now = T.world()
   local acts = run(db, env, now, now + 30 * 60, { inst = "none", combat = true })

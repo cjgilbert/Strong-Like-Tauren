@@ -87,6 +87,13 @@ function Pr:Offer(moment)
     "Not now", nil, 30)
 end
 
+function Pr:FlightOffer()
+  local p = getPrompt("Offer", -300)
+  p:Open(ns.quip("flight"),
+    "Bonus Feat", function() ns.Do.flightFeat() end,
+    "Not now", nil, 30)
+end
+
 function Pr:Undo(action)
   if not (action and ns.db and ns.env) then return end
   local _, row = ns.History.find(ns.db, action.row)

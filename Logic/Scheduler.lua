@@ -305,6 +305,8 @@ function S.tick(db, now, ctx, env)
   if not B.restDay and Rage.ready(B.rage, now, s.rage.cd) then
     -- A Double Feat needs 200 banked and no Feat already waiting; otherwise one Feat (or the +25% merge) for 100.
     local double = bank and B.rage.v >= 200 and Queue.get(db.queue, "F") == nil
+    local pending = Queue.get(db.queue, "F")
+    local wasFlight = pending and pending.flight
     local flavor = Rage.spend(B.rage, now, double and 2 or 1)
     B.cappedNoted = nil
     local bonus = (flavor == "level") and 0.25 or 0
@@ -315,7 +317,7 @@ function S.tick(db, now, ctx, env)
       function(slot, factor) Picker.rescale(env.byId, slot, factor) end, double)
     local day = History.day(db, dayKey)
     day.f.earn = day.f.earn + 1
-    if created or merged then db.nudge.fresh = true end
+    if created or merged or wasFlight then db.nudge.fresh = true end
     push(acts, { t = "feat", item = it, flavor = flavor, merged = merged, created = created })
     if double and created then
       db.prog.enraged = (db.prog.enraged or 0) + 1
@@ -345,6 +347,7 @@ end
 function S.moment(db, kind, now, ctx, env)
   local acts = {}
   if not db.settings.enabled then return acts end
+  local offered = false
   if kind == "leave" then
     db.nudge.snoozeInst = nil
     db.nudge.snoozeEnd = nil
@@ -355,7 +358,17 @@ function S.moment(db, kind, now, ctx, env)
     if not Queue.get(db.queue, "W") and not B.earlyOffered and B.acc >= s.walk.every * 60 / 2
         and S.gate(db, now, ctx).may then
       B.earlyOffered = true
+      offered = true
       push(acts, { t = "offer", moment = kind })
+    end
+  end
+  -- Optional bonus Feat at the start of a flight (the Walkabout offer takes priority).
+  if not shown and not offered and kind == "taxi" then
+    local B, s = db.body, db.settings
+    if s.feat.flight and not B.restDay and not Queue.get(db.queue, "F") and not Queue.get(db.queue, "W")
+        and now >= (B.flightOfferAt or 0) + 30 * 60 and S.gate(db, now, ctx).may then
+      B.flightOfferAt = now
+      push(acts, { t = "flightOffer" })
     end
   end
   return acts
@@ -549,6 +562,20 @@ function S.forceWalk(db, now, env)
   db.nudge.lastAt = now
   db.nudge.ignored = 0
   return { { t = "toast", w = W, f = Queue.get(db.queue, "F"), moment = "manual" } }
+end
+
+-- A bonus Feat from an accepted flight offer. Costs no Rage and leaves the Feat clock alone.
+function S.flightFeat(db, now, env)
+  if Queue.get(db.queue, "F") then return {} end
+  local s = db.settings
+  local P = pickerFor(db, env, now)
+  local it = Queue.addFeat(db.queue, now, "zone", 0, s.feat.expireH,
+    function(b, fl) return Picker.featSlots(P, s.feat.slots, b, fl) end,
+    function(slot, factor) Picker.rescale(env.byId, slot, factor) end, false)
+  it.flight = true
+  db.nudge.lastAt = now
+  db.nudge.ignored = 0
+  return { { t = "toast", w = Queue.get(db.queue, "W"), f = it, moment = "manual" } }
 end
 
 -- Manual log: "/tauren log 20 pushups" or the History tab. Counts like a Feat exercise.

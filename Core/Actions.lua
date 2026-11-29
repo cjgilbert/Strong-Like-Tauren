@@ -148,6 +148,10 @@ function H.offer(a)
   if ns.UI.Prompts then ns.UI.Prompts:Offer(a.moment) end
 end
 
+function H.flightOffer()
+  if ns.UI.Prompts then ns.UI.Prompts:FlightOffer() end
+end
+
 function H.done(a)
   ns.sound("done")
   ns.say(ns.quip("done"))
@@ -303,6 +307,10 @@ end)
 
 define("forceWalk", function()
   ns.dispatch(S.forceWalk(ns.db, ns.now(), ns.env))
+end)
+
+define("flightFeat", function()
+  ns.dispatch(S.flightFeat(ns.db, ns.now(), ns.env))
 end)
 
 define("gotUp", function()

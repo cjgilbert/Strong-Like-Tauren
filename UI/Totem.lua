@@ -230,6 +230,7 @@ end
 
 function itemLabel(item)
   if item and item.k == "W" then return "Walkabout" end
+  if item and item.flight then return "Bonus Feat" end
   return (item and item.double) and "Double Feat" or "Feat of Strength"
 end
 

@@ -94,6 +94,8 @@ function Settings.build(parent)
   step(L["Exercises per Feat"], "feat.slots", fmtInt)
   check(L["Bank extra Rage (Double Feats)"], "rage.bank",
     L["Rage keeps building past a full bar, up to 200. At 200 your next Feat is a Double Feat with twice the exercises."])
+  check(L["Offer a bonus Feat when a flight starts"], "feat.flight",
+    L["While you wait on a flight path, offers an optional Feat. It's a bonus: it doesn't use Rage or delay your next Feat, and declining costs nothing."])
   seg({ { "walk", L["With the next Walkabout"] }, { "asap", L["Right away"] } }, "feat.delivery")
 
   -- Filters & equipment

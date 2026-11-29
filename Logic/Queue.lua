@@ -63,6 +63,12 @@ end
 function Queue.addFeat(Q, now, flavor, bonus, expireH, makeSlots, rescale, double)
   local it = Queue.get(Q, "F")
   if it then
+    if it.flight then -- a bonus flight Feat becomes the real earned Feat: no +25%, fresh expiry
+      it.flight = nil
+      it.exp = now + expireH * 3600
+      it.flavor = flavor or it.flavor
+      return it, false, false
+    end
     local merged = false
     if not it.merged then
       local old = it.bonus or 0

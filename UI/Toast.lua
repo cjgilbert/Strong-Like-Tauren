@@ -225,6 +225,7 @@ end
 
 local function titleFor(w, f)
   local dbl = f and f.double
+  if f and f.flight then return w and "Walkabout & Bonus Feat!" or "Bonus Feat of Strength" end
   if w and f then return dbl and "Walkabout & ENRAGED Double Feat!" or "Walkabout & Feat of Strength!" end
   if f then return dbl and "ENRAGED! Double Feat of Strength" or "Feat of Strength!" end
   return "Walkabout time!"

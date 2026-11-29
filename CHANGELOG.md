@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.13
+
+- Changed: "Dumbbell press" is now "Overhead dumbbell press", with a clearer description (standing, from shoulders to overhead).
+
 ## 0.1.12
 
 - Changed: the centered reminder shows each exercise's real name next to its pun (e.g. "Charge Lunges (Lunges) x10 each leg"), and a single untimed exercise gets a Done button right on the reminder.

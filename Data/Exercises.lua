@@ -71,8 +71,8 @@ ns.D.EXERCISES = {
   { id = "dips", name = L["Chair dips"], pun = L["Moonwell Dips"], kind = "r", std = 10, lo = 2, hi = 60,
     desc = L["Hands on the front edge of a sturdy chair, lower until your elbows reach 90 degrees."], needs = "chair",
     g = { push = 1 }, int = "m", rest = 1800, flags = { wrist = true }, icon = I .. "Spell_Holy_ElunesGrace" },
-  { id = "press", name = L["Dumbbell press"], pun = L["Totem Lift"], kind = "r", std = 12, lo = 2, hi = 60,
-    desc = L["Press the dumbbells overhead, then lower them slowly to your shoulders."], needs = "dumbbells",
+  { id = "press", name = L["Overhead dumbbell press"], pun = L["Totem Lift"], kind = "r", std = 12, lo = 2, hi = 60,
+    desc = L["Standing, hold a dumbbell in each hand at shoulder height, press them straight up overhead, then lower slowly back to your shoulders."], needs = "dumbbells",
     g = { push = 1 }, int = "m", rest = 1800, icon = I .. "Spell_Nature_StrengthOfEarthTotem02" },
 
   -- Pull ----------------------------------------------------------------------------------------

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.14
+
+- New: Club rewards. Each reputation standing unlocks a title (from "the Couch-Bound" to "Strong Like Tauren"), Totem skins (Thunder Bluff at Friendly, Bloodhoof Gold at Revered, a glowing Exalted skin) and new Club chat lines. Pick your title and skin on the Today tab, which also lists every reward and when it unlocks.
+- New: reaching a new standing shows a big banner, a "You are now Honored..." line and a popup listing what you unlocked.
+- New: Well Rested. A Walkabout finished in full before you're Rooted earns +50% reputation (38 instead of 25).
+- New: reputation gains appear in chat like the game's own ("Reputation with Bloodhoof Athletic Club increased by 38."), with a once-a-day note when you hit the daily limit (Settings: Show reputation gains in chat).
+- Changed: your title shows in the minimap tooltip and the Totem's reputation bar tooltip.
+
 ## 0.1.13
 
 - Changed: "Dumbbell press" is now "Overhead dumbbell press", with a clearer description (standing, from shoulders to overhead).

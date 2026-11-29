@@ -115,6 +115,7 @@ function Settings.build(parent)
   step(L["Wait before reminding again (if ignored)"], "nudge.gap", fmtMin,
     L["Only applies when you ignore a reminder: the wait doubles 10, 20, 40, then 60 minutes while it is ignored. Brand-new exercises and the end of a snooze always remind you."], 520)
   check(L["Play sounds"], "nudge.sound")
+  check(L["Show reputation gains in chat"], "rep.chat")
   seg({ { "alert", L["Alert"] }, { "horn", L["Horn"] }, { "chime", L["Chime"] }, { "menu", L["Menu"] } }, "nudge.soundKind")
   flow:add(Kit.button(content, L["Test"], 100, 24, function()
     ns.nudgeSound(true)

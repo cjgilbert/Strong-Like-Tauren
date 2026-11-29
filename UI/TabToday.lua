@@ -33,6 +33,39 @@ function Today.build(parent)
   F.repLbl = Kit.text(content, "", "GameFontHighlightSmall", COL.dim, 170)
   F.repLbl:SetPoint("LEFT", F.rep, "RIGHT", 8, 0)
 
+  -- Title / Totem skin pickers: click cycles through the unlocked choices (auto first), right-click goes back.
+  local function cycler(label, kind, path, noneOpt)
+    local btn
+    local function options()
+      local o = { { "auto", L["Automatic (highest)"] } }
+      for _, e in ipairs(ns.Progress.unlocked(ns.db, kind)) do o[#o + 1] = { e.id, e.name } end
+      if noneOpt then o[#o + 1] = { "none", L["None"] } end
+      return o
+    end
+    btn = Kit.button(content, "", 260, 24, function(_, mouse)
+      local o = options()
+      local cur, i = ns.db.settings.title, 1
+      if path == "totem.skin" then cur = ns.db.settings.totem.skin end
+      for k, v in ipairs(o) do if v[1] == cur then i = k end end
+      i = i + (mouse == "RightButton" and -1 or 1)
+      if i > #o then i = 1 elseif i < 1 then i = #o end
+      ns.Do.setSetting(path, o[i][1])
+    end)
+    btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    function btn:Refresh()
+      local cur = path == "totem.skin" and ns.db.settings.totem.skin or ns.db.settings.title
+      local name = L["Automatic (highest)"]
+      for _, v in ipairs(options()) do if v[1] == cur then name = v[2] end end
+      btn:SetText(label .. " " .. name)
+    end
+    Kit.tip(btn, L["Click to change, right-click to go back. Only rewards you have unlocked are offered."])
+    return btn
+  end
+  F.titlePick = cycler(L["Title:"], "title", "title", true)
+  flow:add(F.titlePick, 24)
+  F.skinPick = cycler(L["Totem skin:"], "skin", "totem.skin", false)
+  F.skinPick:SetPoint("LEFT", F.titlePick, "RIGHT", 8, 0)
+
   F.daily = Kit.bar(content, 400, 18, COL.amber)
   flow:add(F.daily, 18)
   F.dailyLbl = Kit.text(content, "[Daily] " .. L["Earthmother's Calling"], "GameFontHighlightSmall", COL.dim, 170)
@@ -68,6 +101,15 @@ function Today.build(parent)
     local fs = Kit.text(content, "", "GameFontHighlight", COL.text, W - 12)
     flow:add(fs, 16, 12)
     F.exRows[i] = fs
+  end
+
+  flow:header(L["Club rewards"])
+  F.rewards = {}
+  for i = 1, #ns.C.STANDINGS do
+    local fs = Kit.text(content, "", "GameFontHighlight", COL.text, W - 12)
+    fs:SetWordWrap(false)
+    flow:add(fs, 16, 12)
+    F.rewards[i] = fs
   end
 
   flow:header(L["Achievements"])
@@ -127,6 +169,31 @@ function Today.refresh(root)
   end
   F.rep:Set(frac, rtxt)
   F.repLbl:SetText(stand.name .. " - " .. ns.C.FACTION)
+
+  F.titlePick:Refresh()
+  F.skinPick:Refresh()
+  local nextIdx = idx + 1
+  for i, fs in ipairs(F.rewards) do
+    local parts = {}
+    for _, u in ipairs(P.unlocksAt(i)) do
+      local what = u.kind == "title" and (L["title "] .. u.name) or u.kind == "skin" and (L["Totem skin "] .. u.name)
+        or (L["Club lines"])
+      parts[#parts + 1] = what
+    end
+    local sn = ns.C.STANDINGS[i].name
+    if #parts == 0 then
+      fs:SetText("")
+    else
+      local line = sn .. ": " .. table.concat(parts, ", ")
+      local col = COL.text
+      if i > idx then
+        line = line .. (i == nextIdx and ("  (" .. L["next"] .. ")") or ("  (" .. L["locked"] .. ")"))
+        col = i == nextIdx and COL.gold or COL.dim
+      end
+      fs:SetText(line)
+      fs:SetTextColor(col[1], col[2], col[3])
+    end
+  end
 
   local dn = math.min(day.dn or 0, ns.C.DAILY_GOAL)
   F.daily:Set(dn / ns.C.DAILY_GOAL, (day.dq and (L["Complete"] .. " ") or "") .. ("%d / %d"):format(dn, ns.C.DAILY_GOAL))

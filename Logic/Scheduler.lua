@@ -7,7 +7,7 @@ local Picker, Progress, Library = ns.Picker, ns.Progress, ns.Library
 -- Every function returns a list of action tables; the UI (or the simulator) carries them out:
 --   toast {w, f, moment}   ask {dur}   credit {row, prevAcc, dur}   offer {moment}   due {item}
 --   feat {item, flavor, merged}   rooted {n}   done {row, item, finished, undo}   skip {item}
---   daily   standing {name}   achieve {a}   expired {item}   fresh   rageCapped {left, bank}
+--   daily   rep {n, bonus, capped}   standing {name, idx}   achieve {a}   expired {item}   fresh   rageCapped {left, bank}
 --   enraged {item, flavor} (with the feat action, only when a new Double Feat is created)
 --
 -- ctx (game context): combat, encounter, loading, dead, cinematic, inst ("none"|"party"|"raid"|"pvp"|"arena"|
@@ -363,8 +363,21 @@ end
 
 -- Player actions ---------------------------------------------------------------------------------------
 
+-- One "rep" action per player action: total gained (daily and Well Rested bonus included), the bonus part, and whether
+-- the daily cap clipped it (reported once per day). acc = { n, bonus, capped }.
+local function pushRep(db, acts, acc)
+  local capped = acc.capped and not db.prog.repDay.capSaid
+  if capped then db.prog.repDay.capSaid = true end
+  if acc.n > 0 or capped then
+    push(acts, { t = "rep", n = acc.n, bonus = acc.bonus, capped = capped and true or false })
+  end
+end
+
 -- Bookkeeping when an item is fully resolved: daily quest progress if anything was done.
-local function finishItem(db, it, dayKey, acts, row)
+-- acc (optional): collects the rep instead of announcing it here.
+local function finishItem(db, it, dayKey, acts, row, acc)
+  local own = not acc
+  acc = acc or { n = 0, bonus = 0, capped = false }
   Queue.remove(db.queue, it.id)
   if Queue.anyDone(it) then
     if row then row.cn = true end
@@ -373,11 +386,14 @@ local function finishItem(db, it, dayKey, acts, row)
       if row then row.dbl = true end
     end
     if Progress.onCompletion(db, dayKey) then
-      local got = Progress.addRep(db, C.REP.daily, dayKey)
+      local got, _, clipped = Progress.addRep(db, C.REP.daily, dayKey)
       if row then row.r = (row.r or 0) + got end
+      acc.n = acc.n + got
+      acc.capped = acc.capped or clipped
       push(acts, { t = "daily" })
     end
   end
+  if own then pushRep(db, acts, acc) end
 end
 
 -- Completes a slot. amount nil = the full planned amount; less = partial (never owed).
@@ -398,10 +414,19 @@ function S.complete(db, itemId, idx, amount, now, env)
                 l = (sl.u and sl.u > 0) and (a / sl.u) or 0, g = d and U.copy(d.g) or nil, o = sl.o,
                 s = isW and "walk" or "feat", p = sl.p, c = env.char, q = it.id }
   local frac = math.min(1, a / math.max(1, sl.a))
-  row.r = Progress.addRep(db, isW and C.REP.walk or U.round(C.REP.featSlot * frac), dayKey)
+  local base = isW and C.REP.walk or U.round(C.REP.featSlot * frac)
+  -- Well Rested: a full Walkabout done on time (never Rooted) earns a bonus on top.
+  local bonus = 0
+  if isW and sl.o == "done" and (it.rooted or 0) == 0 and (before.rooted or 0) == 0 then
+    bonus = U.round(C.REP.walk * C.REP.wellRested)
+  end
+  local got, _, clipped = Progress.addRep(db, base + bonus, dayKey)
+  row.r = got
+  if bonus > 0 then row.wr = true end
+  local acc = { n = got, bonus = got - math.min(got, base), capped = clipped }
   History.append(db, row)
   local finished = Queue.finished(it)
-  if finished then finishItem(db, it, dayKey, acts, row) end
+  if finished then finishItem(db, it, dayKey, acts, row, acc) end
 
   -- Standing activity resets the seated clock (a Walkabout needs at least a minute).
   if (Library.isStanding(d) or db.settings.filters.seatedOk) and (not isW or a >= 60) then
@@ -413,8 +438,9 @@ function S.complete(db, itemId, idx, amount, now, env)
     end
   end
 
+  pushRep(db, acts, acc)
   local after = Progress.standing(db.prog.rep)
-  if after > before.standing then push(acts, { t = "standing", name = C.STANDINGS[after].name }) end
+  if after > before.standing then push(acts, { t = "standing", name = C.STANDINGS[after].name, idx = after }) end
   for _, ach in ipairs(Progress.checkAchievements(db, now)) do push(acts, { t = "achieve", a = ach }) end
   db.nudge.ignored = 0
   push(acts, { t = "done", row = row.id, item = it, slot = idx, finished = finished, undo = before })
@@ -537,11 +563,16 @@ function S.manualLog(db, x, amount, now, env)
   local standingBefore = Progress.standing(db.prog.rep)
   local row = { t = now, d = dayKey, x = x, k = d.kind, a = math.floor(amount + 0.5), l = amount / unit,
                 g = U.copy(d.g), o = "done", s = "man", p = pct, c = env.char }
-  row.r = Progress.addRep(db, C.REP.manual, dayKey)
+  local got, _, clipped = Progress.addRep(db, C.REP.manual, dayKey)
+  row.r = got
+  local acc = { n = got, bonus = 0, capped = clipped }
   History.append(db, row)
   row.cn = true
   if Progress.onCompletion(db, dayKey) then
-    row.r = row.r + Progress.addRep(db, C.REP.daily, dayKey)
+    local dgot, _, dclipped = Progress.addRep(db, C.REP.daily, dayKey)
+    row.r = row.r + dgot
+    acc.n = acc.n + dgot
+    acc.capped = acc.capped or dclipped
     push(acts, { t = "daily" })
   end
   if Library.isStanding(d) or db.settings.filters.seatedOk then
@@ -551,8 +582,9 @@ function S.manualLog(db, x, amount, now, env)
                            c = env.char, q = W.id })
     end
   end
+  pushRep(db, acts, acc)
   local after = Progress.standing(db.prog.rep)
-  if after > standingBefore then push(acts, { t = "standing", name = C.STANDINGS[after].name }) end
+  if after > standingBefore then push(acts, { t = "standing", name = C.STANDINGS[after].name, idx = after }) end
   for _, ach in ipairs(Progress.checkAchievements(db, now)) do push(acts, { t = "achieve", a = ach }) end
   push(acts, { t = "done", row = row.id, manual = true })
   return acts

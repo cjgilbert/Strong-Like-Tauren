@@ -54,6 +54,10 @@ function ns.quip(kind, ...)
   else
     if #list == 0 then return "" end
     line = list[rand(#list)]
+    if kind == "done" and ns.db and ns.Progress and rand(4) == 1 then
+      local club = ns.Progress.unlockedQuips(ns.db)
+      if #club > 0 then line = club[rand(#club)] end
+    end
   end
   if select("#", ...) > 0 and kind ~= "flavor" and line:find("%%") then
     local ok, out = pcall(string.format, line, ...)
@@ -167,8 +171,38 @@ function H.daily()
   if ns.UI.Toast then ns.UI.Toast:Message(ns.L["Daily complete"], ns.L["Earthmother's Calling"], C.ICON) end
 end
 
+-- Reputation gain line, in the colour and style of the game's own reputation messages.
+function H.rep(a)
+  if not (ns.db and ns.db.settings.rep.chat) then return end
+  local function line(text)
+    local msg = "|cff8080ff" .. text .. "|r"
+    if DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage then DEFAULT_CHAT_FRAME:AddMessage(msg)
+    elseif print then print(msg) end
+  end
+  if (a.n or 0) > 0 then
+    local text = ("Reputation with %s increased by %d."):format(C.FACTION, a.n)
+    if (a.bonus or 0) > 0 then text = text .. (" (+%d Well Rested bonus)"):format(a.bonus) end
+    line(text)
+  end
+  if a.capped then
+    line(("You've reached today's Club reputation limit (%d). More tomorrow!"):format(C.REP.dayCap))
+  end
+end
+
 function H.standing(a)
   ns.say(("You are now %s with the %s."):format(tostring(a.name), C.FACTION))
+  local T = ns.UI and ns.UI.Toast
+  if T and T.Center then T:Center(("%s: %s"):format(C.FACTION, tostring(a.name)), 0.25, 0.85, 0.35) end
+  if T and T.Message and a.idx then
+    local names = {}
+    for _, u in ipairs(ns.Progress.unlocksAt(a.idx)) do
+      local label = u.kind == "title" and ns.L["title"] or u.kind == "skin" and ns.L["Totem skin"] or nil
+      names[#names + 1] = label and (label .. " " .. u.name) or u.name
+    end
+    if #names > 0 then
+      T:Message(ns.L["Reputation: "] .. tostring(a.name), ns.L["Unlocked: "] .. table.concat(names, ", "), C.ICON)
+    end
+  end
   ns.sound("achieve")
 end
 

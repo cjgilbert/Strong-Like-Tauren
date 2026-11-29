@@ -435,7 +435,7 @@ local function checkRepBar(label)
   check(not (g and c) or (c[1] == g[1] and c[2] == g[2] and c[3] == g[3]), label .. ": rep bar color is the rep color")
 end
 click(visibleRows()[1].done)
-check(ns.db.prog.rep == ns.C.REP.walk, "walkabout Done awarded rep")
+check(ns.db.prog.rep == ns.C.REP.walk + math.floor(ns.C.REP.walk * ns.C.REP.wellRested + 0.5), "walkabout Done awarded rep (with the Well Rested bonus)")
 checkRepBar("right after Done")
 ns.UI.Totem:Refresh()
 checkRepBar("after refresh")
@@ -1183,6 +1183,99 @@ do
   stub.chat = {}
   ns.dispatch({ { t = "expired", item = { k = "W", slots = {} } } })
   check(#stub.chat == 0, "no chat line for a Walkabout")
+end
+
+-- Reputation rewards: Totem skin, glow, title in tooltips, Today pickers --------------------------------------------------
+print("-- reputation rewards UI")
+do
+  local function near(a, b) return a and b and math.abs(a - b) < 1e-6 end
+  local function colorIs(c, t) return c and near(c[1], t[1]) and near(c[2], t[2]) and near(c[3], t[3]) end
+  local function tip(f)
+    local lines = {}
+    local gt = _G.GameTooltip
+    gt.AddLine = function(_, t) lines[#lines + 1] = t end
+    gt.AddDoubleLine = function(_, a, b) lines[#lines + 1] = tostring(a) .. " " .. tostring(b) end
+    f._scripts.OnEnter(f)
+    gt.AddLine, gt.AddDoubleLine = nil, nil
+    return table.concat(lines, "\n")
+  end
+  local SK = {}
+  for _, s in ipairs(ns and ns.D and ns.D.SKINS or {}) do SK[s.id] = s end
+  boot()
+  for _, s in ipairs(ns.D.SKINS) do SK[s.id] = s end
+  local tf = ns.UI.Totem.frame
+  ns.UI.Totem:Show()
+  check(colorIs(tf.bgTex._vc, SK.mulgore.bg) and colorIs(tf._bc, SK.mulgore.border), "skin: default is the Mulgore look")
+  check(not tf.glow._shown, "skin: no glow at low standing")
+
+  ns.db.prog.rep = 6000
+  ns.Do.setSetting("totem.skin", "auto")
+  check(colorIs(tf._bc, SK.bluff.border) and colorIs(tf.bgTex._vc, SK.bluff.bg), "skin: Friendly + auto applies Thunder Bluff")
+  ns.Do.setSetting("totem.skin", "exalted")
+  check(colorIs(tf._bc, SK.bluff.border), "skin: locked skin id falls back to the best unlocked")
+  ns.Do.setSetting("totem.skin", "mulgore")
+  check(colorIs(tf._bc, SK.mulgore.border), "skin: an unlocked older skin can be chosen")
+  ns.Do.setSetting("totem.skin", "auto")
+
+  ns.db.prog.rep = 45000
+  ns.UI.Totem:Refresh()
+  check(colorIs(tf._bc, SK.exalted.border) and tf.glow._shown, "skin: Exalted shows the gold border and glow")
+  ns.Do.setSetting("totem.skin", "bluff")
+  check(colorIs(tf._bc, SK.bluff.border) and not tf.glow._shown, "skin: other skins hide the glow")
+  ns.Do.setSetting("totem.skin", "auto")
+  check(tf.glow._shown, "skin: back to auto brings the glow back")
+
+  -- in combat the skin still applies at once
+  stub.inCombat = true
+  ns.db.prog.rep = 0
+  ns.UI.Totem:Refresh()
+  check(colorIs(tf._bc, SK.mulgore.border) and not tf.glow._shown, "skin: changes apply while in combat")
+  ns.db.prog.rep = 12000
+  ns.UI.Totem:Refresh()
+  check(colorIs(tf._bc, SK.bluff.border), "skin: standing change applies while in combat")
+  stub.inCombat = false
+
+  -- titles in the tooltips
+  ns.db.prog.rep = 12000
+  ns.Do.setSetting("title", "auto")
+  local ti = ns.Progress.title(ns.db)
+  check(ti and ti.name == "Kodo-Thighed", "title: Honored auto picks Kodo-Thighed")
+  check(tip(tf.rep):find("Title: Kodo-Thighed", 1, true), "title: rep bar tooltip shows it")
+  check(tip(tf.rep):find("Well Rested", 1, true), "title: rep bar tooltip carries the Well Rested hint")
+  local captured = {}
+  _G.GameTooltip.AddLine = function(_, t) captured[#captured + 1] = t end
+  _G.GameTooltip.AddDoubleLine = function() end
+  ns.UI.MinimapButton:ShowTooltip(_G.UIParent)
+  check(table.concat(captured, "\n"):find("Kodo-Thighed \194\183 Honored", 1, true), "title: minimap tooltip shows title and standing")
+  ns.Do.setSetting("title", "none")
+  captured = {}
+  ns.UI.MinimapButton:ShowTooltip(_G.UIParent)
+  local j = table.concat(captured, "\n")
+  check(j:find("Honored", 1, true) and not j:find("Kodo", 1, true), "title: none shows only the standing")
+  check(not tip(tf.rep):find("Title:", 1, true), "title: none hides it in the rep bar tooltip")
+  _G.GameTooltip.AddLine, _G.GameTooltip.AddDoubleLine = nil, nil
+
+  -- Today tab pickers and rewards list
+  ns.Do.setSetting("title", "auto")
+  local root = ns.UI.Tabs.today.build(_G.UIParent)
+  ns.UI.Tabs.today.refresh(root)
+  local F = root.F
+  check(F.titlePick._text:find("Automatic", 1, true), "today: title picker starts on Automatic")
+  click(F.titlePick)
+  check(ns.db.settings.title == "couch", "today: clicking the title picker moves to the first unlocked title (" .. tostring(ns.db.settings.title) .. ")")
+  ns.UI.Tabs.today.refresh(root)
+  check(F.titlePick._text:find("Couch", 1, true), "today: title picker shows the chosen name")
+  click(F.titlePick, "RightButton")
+  check(ns.db.settings.title == "auto", "today: right-click goes back")
+  click(F.skinPick)
+  check(ns.db.settings.totem.skin == "mulgore", "today: skin picker changes totem.skin")
+  check(colorIs(tf._bc, SK.mulgore.border), "today: the picked skin reaches the Totem")
+  local text = {}
+  for _, fs in ipairs(F.rewards) do text[#text + 1] = fs._text or "" end
+  local all = table.concat(text, "\n")
+  check(all:find("Friendly: title Plainsrunner, Totem skin Thunder Bluff", 1, true), "today: rewards list a standing's title and skin")
+  check(all:find("Neutral: title the Limber, Club lines", 1, true), "today: rewards list Club lines")
+  check(all:find("Revered: title Thunder Hoof, Totem skin Bloodhoof Gold  (next)", 1, true), "today: next standing is marked")
 end
 
 print(("ui-tests: %d passed, %d failed"):format(passed, failed))

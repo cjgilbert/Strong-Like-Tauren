@@ -21,7 +21,7 @@ function DB.newAccount(now)
     totals = { ex = {}, g = {}, walks = 0, walkSec = 0, feats = 0, credited = 0 },
     chars = {},
     charSeq = 0,
-    prog = { rep = 0, repDay = { day = "", n = 0 }, dailies = 0, doubles = 0, enraged = 0, streak = { cur = 0, best = 0, last = "" }, ach = {} },
+    prog = { rep = 0, repDay = { day = "", n = 0, capSaid = false }, dailies = 0, doubles = 0, enraged = 0, streak = { cur = 0, best = 0, last = "" }, ach = {} },
     errors = {},
   }
 end

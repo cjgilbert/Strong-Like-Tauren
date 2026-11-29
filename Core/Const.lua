@@ -6,7 +6,7 @@ local C = {}
 ns.C = C
 
 C.SCHEMA = 3
-C.VERSION = "0.1.13"
+C.VERSION = "0.1.14"
 C.MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
 C.ICON = C.MEDIA .. "SLT_Icon"
 C.LOGO = C.MEDIA .. "SLT_Logo"
@@ -47,7 +47,7 @@ C.STANDINGS = {
   { name = L["Revered"],    min = 24000 },
   { name = L["Exalted"],    min = 45000 },
 }
-C.REP = { walk = 25, featSlot = 25, daily = 150, manual = 10, dayCap = 600 }
+C.REP = { walk = 25, featSlot = 25, daily = 150, manual = 10, dayCap = 600, wellRested = 0.5 }
 C.DAILY_GOAL = 3          -- completions for "[Daily] Earthmother's Calling"
 C.STREAK_PLAY_MIN = 1200  -- a day only "counts" for the streak after 20 min of play
 
@@ -137,6 +137,9 @@ C.OPTIONS = {
   { "totem.scale",      "num",  1, 0.6, 1.6, 0.1 },
   { "totem.collapsed",  "bool", false },
   { "totem.hideIdle",   "bool", false },
+  { "totem.skin",       "enum", "auto", { "auto", "mulgore", "bluff", "bloodhoof", "exalted" } },
+  { "title",            "enum", "auto", { "auto", "none", "couch", "stirring", "hoof", "limber", "plains", "kodo", "thunder", "tauren" } },
+  { "rep.chat",         "bool", true },
   { "minimap.hide",     "bool", false },
   { "minimap.angle",    "num",  200, 0, 360, 1 },
   { "firstRun",         "bool", true },
@@ -173,7 +176,7 @@ for _, opt in ipairs(C.OPTIONS) do C.OPTION_BY_PATH[opt[1]] = opt end
 
 -- Default settings table built from the schema.
 function C.defaultSettings()
-  local s = { groupPct = {}, totem = {}, minimap = {} }
+  local s = { groupPct = {}, totem = {}, minimap = {}, rep = {} }
   for _, opt in ipairs(C.OPTIONS) do ns.U.setPath(s, opt[1], opt[3]) end
   return s
 end

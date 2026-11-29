@@ -15,6 +15,9 @@ function M:ShowTooltip(owner, anchor)
   GameTooltip:SetOwner(owner, anchor or "ANCHOR_LEFT")
   GameTooltip:AddLine("Strong Like Tauren", 0.83, 0.66, 0.32)
   if ns.db and ns.env then
+    local _, stand = ns.Progress.standing(ns.db.prog.rep)
+    local ti = ns.Progress.title(ns.db)
+    GameTooltip:AddLine(ti and (ti.name .. " \194\183 " .. stand.name) or stand.name, 0.95, 0.9, 0.8)
     local st = ns.Scheduler.status(ns.db, ns.now(), ns.ctx)
     GameTooltip:AddDoubleLine("Seated", U.fmtClock(st.seated), 0.95, 0.9, 0.8, 1, 1, 1)
     local rage = st.restDay and "Rest day"

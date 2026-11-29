@@ -95,6 +95,8 @@ function handlers.stats()
     say("Today: nothing logged yet.")
   end
   local st = ns.Progress.standing(db.prog.rep)
+  local title = ns.Progress.title(db)
+  if title then say(("Title: %s"):format(title.name)) end
   say(("Standing: %s (%d rep), streak %d (best %d), %d Walkabouts, %d Feats."):format(
     C.STANDINGS[st].name, db.prog.rep, db.prog.streak.cur or 0, db.prog.streak.best or 0,
     db.totals.walks or 0, db.totals.feats or 0))

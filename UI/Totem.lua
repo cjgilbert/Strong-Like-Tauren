@@ -265,6 +265,21 @@ local function layoutRow(r, i, e)
   r:Show()
 end
 
+-- Skin ------------------------------------------------------------------------------------------------------------------------
+-- Reputation skin: panel color, border color and (Exalted) a soft gold glow. Plain frames only, so it works in combat.
+local skinId
+local function applySkin()
+  if not (frame and ns.db and ns.Progress) then return end
+  local sk = ns.Progress.skin(ns.db)
+  if not sk or sk.id == skinId then return end
+  skinId = sk.id
+  local bg, bd = sk.bg, sk.border
+  frame.bgTex:SetVertexColor(bg[1], bg[2], bg[3], bg[4] or 1)
+  if frame.SetBackdropBorderColor then frame:SetBackdropBorderColor(bd[1], bd[2], bd[3]) end
+  frame.glow:SetShown(sk.glow and true or false)
+  if sk.glow then frame.glowTex:SetVertexColor(bd[1], bd[2], bd[3], 0.3) end
+end
+
 -- Header ---------------------------------------------------------------------------------------------------------------------
 local function repProgress()
   local rep = ns.db.prog.rep
@@ -404,6 +419,7 @@ function Tm:Refresh()
   frame:SetScale(s.totem.scale or 1)
   frame.lock:SetAlpha(s.totem.locked and 1 or 0.35)
   collect()
+  applySkin()
   self:UpdateHeader()
   local collapsed = s.totem.collapsed
   frame.collapse:SetText(collapsed and "+" or "-")
@@ -438,6 +454,16 @@ function Tm:Init()
   local th = theme()
   frame = th.Panel(UIParent, "StrongLikeTaurenTotem", WIDTH, HEADER_H)
   frame:SetFrameStrata("MEDIUM")
+  -- Exalted glow: an additive gold halo on a frame one level below the panel, so only the 5 px rim outside shows.
+  frame.glow = CreateFrame("Frame", nil, frame)
+  frame.glow:SetFrameLevel(math.max(0, (frame:GetFrameLevel() or 1) - 1))
+  frame.glow:SetPoint("TOPLEFT", frame, "TOPLEFT", -5, 5)
+  frame.glow:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 5, -5)
+  frame.glowTex = frame.glow:CreateTexture(nil, "BACKGROUND")
+  frame.glowTex:SetTexture(th.WHITE)
+  frame.glowTex:SetBlendMode("ADD")
+  frame.glowTex:SetAllPoints(frame.glow)
+  frame.glow:Hide()
   frame:SetClampedToScreen(true)
   frame:SetMovable(true)
   frame:EnableMouse(true)
@@ -568,7 +594,11 @@ function Tm:Init()
   end)
   th.Tooltip(frame.rep, function()
     local _, _, total = repProgress()
-    return { "Bloodhoof Athletic Club", total }
+    local lines = { "Bloodhoof Athletic Club", total }
+    local ti = ns.db and ns.Progress.title(ns.db)
+    if ti then lines[#lines + 1] = "Title: " .. ti.name end
+    lines[#lines + 1] = "Well Rested: Walkabouts done before you're Rooted give +50% rep."
+    return lines
   end)
 
   applyPosition()

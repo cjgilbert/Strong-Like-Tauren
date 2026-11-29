@@ -636,7 +636,7 @@ case("scheduler: completing work logs it, grants rep and resets the clock; undo 
   ok(W, "Walkabout due at 30 min")
   local acts = ns.Scheduler.complete(db, W.id, 1, nil, now + 30 * 60 + 5, env)
   local done = findAct(acts, "done")
-  ok(done and done.finished); eq(db.body.acc, 0); eq(db.prog.rep, C.REP.walk); eq(db.totals.walks, 1)
+  ok(done and done.finished); eq(db.body.acc, 0); eq(db.prog.rep, C.REP.walk + 13); eq(db.totals.walks, 1)
   ns.Scheduler.undo(db, done.row, done.undo)
   eq(db.totals.walks, 0); eq(db.prog.rep, 0); ok(ns.Queue.get(db.queue, "W"), "Walkabout back in the Totem")
   ok(db.body.acc > 0, "clock restored")
@@ -937,6 +937,95 @@ case("db: migration 3 halves climbers, twists and step jacks everywhere, leaves 
   eq(again.log.rows[1].a, 11); eq(again.totals.ex.climbers, 36)
   -- and a fresh account needs no conversion
   eq(ns.DB.init(nil, T.T0).v, C.SCHEMA)
+end)
+
+-- Rewards and Well Rested ------------------------------------------------------------------------------------
+case("rewards: titles and skins unlock by standing; auto, none and locked ids", function()
+  local db = T.world()
+  eq(#ns.Progress.unlocked(db, "title"), 1); eq(ns.Progress.title(db).id, "couch")
+  eq(ns.Progress.skin(db).id, "mulgore")
+  db.prog.rep = 6000 -- Friendly (5)
+  eq(#ns.Progress.unlocked(db, "title"), 5); eq(ns.Progress.title(db).id, "plains"); eq(ns.Progress.skin(db).id, "bluff")
+  db.settings.title = "hoof"; eq(ns.Progress.title(db).id, "hoof")
+  db.settings.title = "tauren"; eq(ns.Progress.title(db).id, "plains", "locked falls back to auto")
+  db.settings.title = "bogus"; eq(ns.Progress.title(db).id, "plains")
+  db.settings.title = "none"; eq(ns.Progress.title(db), nil)
+  db.settings.totem.skin = "mulgore"; eq(ns.Progress.skin(db).id, "mulgore")
+  db.settings.totem.skin = "exalted"; eq(ns.Progress.skin(db).id, "bluff", "locked skin falls back to auto")
+  db.prog.rep = 45000; db.settings.totem.skin = "auto"
+  eq(ns.Progress.skin(db).id, "exalted"); ok(ns.Progress.skin(db).glow)
+  local u = ns.Progress.unlocksAt(8)
+  eq(#u, 3); eq(u[1].kind, "title"); eq(u[2].kind, "skin"); eq(u[3].kind, "quips")
+  eq(#ns.Progress.unlocksAt(2), 1); eq(ns.Progress.unlocksAt(2)[1].kind, "title")
+  eq(ns.DB.repairSettings({ title = "zzz" }).title, "auto")
+  eq(ns.DB.repairSettings({}).rep.chat, true)
+end)
+
+case("rewards: club quips mix into done lines only once unlocked", function()
+  if not ns.quip then return end -- Core/Actions is not loaded by the offline logic runner
+  local db = T.world()
+  local oldDb, oldEnv = ns.db, ns.env
+  ns.db = db; ns.env = { rng = U.rng(7) }
+  local pool = {}
+  for _, list in pairs(ns.D.STANDING_QUIPS) do for _, q in ipairs(list) do pool[q] = true end end
+  local function club() local n = 0; for _ = 1, 200 do if pool[ns.quip("done")] then n = n + 1 end end return n end
+  eq(club(), 0, "nothing unlocked")
+  db.prog.rep = 45000
+  local n = club()
+  ns.db, ns.env = oldDb, oldEnv
+  ok(n > 10 and n < 120, "about a quarter club lines, got " .. n)
+end)
+
+case("rewards: Well Rested bonus on time, none when partial or Rooted; capped and undone", function()
+  local db, env, now = T.world()
+  run(db, env, now, now + 30 * 60)
+  local W = ns.Queue.get(db.queue, "W")
+  local acts = ns.Scheduler.complete(db, W.id, 1, nil, now + 30 * 60 + 5, env)
+  local rp = findAct(acts, "rep")
+  ok(rp, "rep action"); eq(rp.n, 38); eq(rp.bonus, 13); eq(rp.capped, false)
+  local done = findAct(acts, "done")
+  local row = ns.History.find and ns.History.find(db, done.row)
+  for _, r in ipairs(db.log.rows) do if r.id == done.row then row = r end end
+  eq(row.r, 38); ok(row.wr)
+  for i, a in ipairs(acts) do if a.t == "rep" then eq(i < #acts, true) end end
+  ns.Scheduler.undo(db, done.row, done.undo)
+  eq(db.prog.rep, 0, "undo reverses the bonus too")
+  -- partial: no bonus
+  W = ns.Queue.get(db.queue, "W")
+  acts = ns.Scheduler.complete(db, W.id, 1, math.floor(W.slots[1].a / 2), now + 30 * 60 + 9, env)
+  rp = findAct(acts, "rep"); eq(rp.n, C.REP.walk); eq(rp.bonus, 0)
+  -- Rooted: no bonus
+  local db2, env2, n2 = T.world()
+  run(db2, env2, n2, n2 + 30 * 60)
+  local W2 = ns.Queue.get(db2.queue, "W")
+  W2.rooted = 1
+  rp = findAct(ns.Scheduler.complete(db2, W2.id, 1, nil, n2 + 30 * 60 + 5, env2), "rep")
+  eq(rp.n, C.REP.walk); eq(rp.bonus, 0)
+end)
+
+case("rewards: rep action is capped once per day and the manual log reports it", function()
+  local db, env, now = T.world()
+  local acts = ns.Scheduler.manualLog(db, "pushup", 10, now, env)
+  local rp = findAct(acts, "rep"); eq(rp.n, C.REP.manual); eq(rp.bonus, 0); eq(rp.capped, false)
+  local day = db.prog.repDay.day
+  db.prog.repDay.n = C.REP.dayCap - 5
+  rp = findAct(ns.Scheduler.manualLog(db, "pushup", 10, now + 1, env), "rep")
+  eq(rp.n, 5); eq(rp.capped, true)
+  eq(db.prog.repDay.capSaid, true)
+  rp = findAct(ns.Scheduler.manualLog(db, "pushup", 10, now + 2, env), "rep")
+  eq(rp, nil, "nothing gained and the cap was already announced")
+  eq(db.prog.repDay.day, day)
+end)
+
+case("rewards: crossing a standing carries idx, after the rep action", function()
+  local db, env, now = T.world()
+  db.prog.rep = 495
+  local acts = ns.Scheduler.manualLog(db, "pushup", 10, now, env)
+  local st = findAct(acts, "standing")
+  eq(st.idx, 2)
+  local ri, si
+  for i, a in ipairs(acts) do if a.t == "rep" then ri = i elseif a.t == "standing" then si = i end end
+  ok(ri and si and ri < si, "rep before standing")
 end)
 
 -- Runner -----------------------------------------------------------------------------------------------

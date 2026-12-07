@@ -15,7 +15,7 @@ function DB.newAccount(now)
     body = { acc = 0, lastTick = now, stretchStart = now, rooted = 0, skipUntil = 0, earlyOffered = false, flightOfferAt = 0,
              rage = ns.Rage.new(40) },
     nudge = { lastAt = 0, ignored = 0, snoozeUntil = 0, pauseUntil = 0 },
-    queue = { seq = 0, items = {} },
+    queue = { seq = 0, items = {}, carry = {} },
     log = { seq = 0, ver = 0, rows = {} },
     days = {},
     totals = { ex = {}, g = {}, walks = 0, walkSec = 0, feats = 0, credited = 0 },
@@ -171,6 +171,14 @@ function DB.repair(db, now)
     end
   end
   db.queue.items = keepItems
+  local carry = {}
+  for _, c in ipairs(db.queue.carry) do
+    if type(c) == "table" and type(c.x) == "string" and type(c.a) == "number" and #carry < 3 then
+      c.t = tonumber(c.t) or 0
+      carry[#carry + 1] = c
+    end
+  end
+  db.queue.carry = carry
 
   for k, d in pairs(db.days) do
     if type(k) ~= "string" or type(d) ~= "table" then db.days[k] = nil end

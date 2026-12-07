@@ -1102,6 +1102,130 @@ case("rewards: crossing a standing carries idx, after the rep action", function(
   ok(ri and si and ri < si, "rep before standing")
 end)
 
+-- Save for next Feat -----------------------------------------------------------------------------------
+local function pendingFeat(db, env, t, rage)
+  db.body.rage.v = rage or 100
+  ns.Scheduler.tick(db, t, idle(), env)
+  return ns.Queue.get(db.queue, "F")
+end
+
+case("defer: marks the slot, logs a neutral row, copies it to the carry; the last one resolves the Feat", function()
+  local S = ns.Scheduler
+  local db, env, t = T.world()
+  local F = pendingFeat(db, env, t)
+  ok(#F.slots >= 2, "feat has slots")
+  local first = F.slots[1]
+  local x, a = first.x, first.a
+  local acts = S.defer(db, F.id, 1, t + 5, env)
+  ok(findAct(acts, "defer"), "defer action")
+  eq(first.o, "defer")
+  eq(#db.queue.carry, 1)
+  eq(db.queue.carry[1].x, x); eq(db.queue.carry[1].a, a); eq(db.queue.carry[1].t, t + 5)
+  eq(db.queue.carry[1].o, nil)
+  local row = db.log.rows[#db.log.rows]
+  eq(row.o, "defer"); eq(row.s, "feat"); eq(row.l, 0)
+  local d = ns.History.day(db, row.d)
+  eq(d.f.skip, 0, "not a skip"); eq(d.f.done, 0)
+  eq(#S.defer(db, F.id, 1, t + 6, env), 0, "already resolved")
+  for i = 2, #F.slots do S.defer(db, F.id, i, t + 6, env) end
+  if #F.slots - 1 <= 2 then
+    eq(ns.Queue.get(db.queue, "F"), nil, "finished Feat resolves")
+  end
+  eq(db.prog.dailies, 0, "nothing done: no daily")
+end)
+
+case("defer: capped at 3; carried slots and Walkabouts cannot be saved", function()
+  local S = ns.Scheduler
+  local db, env, t = T.world()
+  local F = pendingFeat(db, env, t)
+  for i = #F.slots + 1, 5 do F.slots[i] = { x = F.slots[1].x, a = 10, u = 10, p = 100 } end
+  for i = 1, 3 do ok(findAct(S.defer(db, F.id, i, t + i, env), "defer")) end
+  eq(#db.queue.carry, 3)
+  eq(#S.defer(db, F.id, 4, t + 9, env), 0, "cap of 3")
+  eq(F.slots[4].o, nil)
+  db.queue.carry = {}
+  F.slots[5].carried = true
+  eq(#S.defer(db, F.id, 5, t + 9, env), 0, "carried slot cannot be saved again")
+  eq(#db.queue.carry, 0)
+  local W = ns.Queue.upsertWalk(db.queue, t, 2, 0, function() return { x = "walk", a = 120, l = 1, u = 120, walk = true } end)
+  eq(#S.defer(db, W.id, 1, t + 9, env), 0, "Walkabouts cannot be saved")
+end)
+
+case("defer: the next created Feat (normal, Double, flight) gets the carry and it empties", function()
+  local S = ns.Scheduler
+  local function saved(db, env, t)
+    local F = pendingFeat(db, env, t)
+    local x = F.slots[1].x
+    S.defer(db, F.id, 1, t + 1, env)
+    ns.Queue.remove(db.queue, F.id)
+    return x
+  end
+  -- normal
+  local db, env, t = T.world()
+  local x = saved(db, env, t)
+  local F = pendingFeat(db, env, t + 3600, 100)
+  eq(#db.queue.carry, 0, "carry emptied")
+  local last = F.slots[#F.slots]
+  ok(last.carried and last.x == x, "carried slot appended")
+  eq(#F.slots, db.settings.feat.slots + 1)
+  -- double
+  db, env, t = T.world()
+  x = saved(db, env, t)
+  db.body.rage.lastFeatAt = nil
+  F = pendingFeat(db, env, t + 3600, 200)
+  ok(F.double and F.slots[#F.slots].carried and F.slots[#F.slots].x == x, "Double Feat gets it")
+  eq(#db.queue.carry, 0)
+  -- flight
+  db, env, t = T.world()
+  x = saved(db, env, t)
+  S.flightFeat(db, t + 100, env)
+  F = ns.Queue.get(db.queue, "F")
+  ok(F.flight and F.slots[#F.slots].carried and F.slots[#F.slots].x == x, "flight Feat gets it")
+  eq(#db.queue.carry, 0)
+end)
+
+case("defer: a merge keeps the carry for the next created Feat", function()
+  local S = ns.Scheduler
+  local db, env, t = T.world()
+  local F = pendingFeat(db, env, t)
+  S.defer(db, F.id, 1, t + 1, env)
+  eq(#db.queue.carry, 1)
+  db.body.rage.v = 100
+  db.body.rage.lastFeatAt = nil
+  S.tick(db, t + 7200, idle(), env)
+  eq(ns.Queue.get(db.queue, "F"), F, "same Feat")
+  eq(#db.queue.carry, 1, "carry kept, not duplicated into the merged Feat")
+  for _, sl in ipairs(F.slots) do ok(not sl.carried) end
+end)
+
+case("defer: saves older than 24 h are dropped and logged as expired", function()
+  local S = ns.Scheduler
+  local db, env, t = T.world()
+  local F = pendingFeat(db, env, t)
+  S.defer(db, F.id, 1, t + 1, env)
+  ns.Queue.remove(db.queue, F.id)
+  local rows = #db.log.rows
+  local F2 = pendingFeat(db, env, t + 25 * 3600, 100)
+  eq(#db.queue.carry, 0)
+  for _, sl in ipairs(F2.slots) do ok(not sl.carried, "stale save not attached") end
+  local r = db.log.rows[#db.log.rows]
+  ok(#db.log.rows > rows and r.o == "exp" and r.s == "feat", "logged as expired")
+end)
+
+case("defer: a rest day keeps the carry; History stats ignore defer", function()
+  local S = ns.Scheduler
+  local db, env, t = T.world()
+  local F = pendingFeat(db, env, t)
+  S.defer(db, F.id, 1, t + 1, env)
+  S.setRestDay(db, true, t + 2)
+  eq(#db.queue.carry, 1)
+  local rate = ns.History.completionRate(db, t + 2, 7, db.settings.dayStart)
+  eq(rate, nil, "defer alone leaves no completion data")
+  eq(db.totals.feats, 0)
+  S.complete(db, F.id, 1, nil, t + 3, env) -- slot already resolved: no-op
+  eq(db.totals.feats, 0)
+end)
+
 -- Runner -----------------------------------------------------------------------------------------------
 function T.run(print)
   print = print or function() end

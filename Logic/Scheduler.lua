@@ -9,6 +9,7 @@ local Picker, Progress, Library = ns.Picker, ns.Progress, ns.Library
 --   feat {item, flavor, merged}   rooted {n}   done {row, item, finished, undo}   skip {item}
 --   daily   rep {n, bonus, capped}   standing {name, idx}   achieve {a}   expired {item}   fresh   rageCapped {left, bank}
 --   enraged {item, flavor} (with the feat action, only when a new Double Feat is created)
+--   defer {item, slot} (an untouched Feat exercise saved for the next Feat: db.queue.carry)
 --
 -- ctx (game context): combat, encounter, loading, dead, cinematic, inst ("none"|"party"|"raid"|"pvp"|"arena"|
 --   "scenario"), taxi, resting, away, awaySince, settleUntil, pausedSession
@@ -32,6 +33,25 @@ end
 local function kindOf(env, x)
   local d = env.byId[x]
   return d and d.kind or "r"
+end
+
+-- "Save for next Feat": slots parked in db.queue.carry join the next Feat that is CREATED (never a +25% merge, never a
+-- flight Feat turning into the earned one). Saves older than 24 h are dropped and logged as expired.
+S.CARRY_MAX = 3
+S.CARRY_STALE = 24 * 3600
+local function attachCarry(db, it, now, env)
+  local carry = db.queue.carry
+  if not it or #carry == 0 then return end
+  local dayKey = dayOf(db, now)
+  for _, c in ipairs(carry) do
+    if now - (c.t or 0) > S.CARRY_STALE then
+      History.append(db, { t = now, d = dayKey, x = c.x, k = kindOf(env, c.x), a = c.a, l = 0, o = "exp", s = "feat",
+                           p = c.p, c = env.char, q = it.id })
+    else
+      it.slots[#it.slots + 1] = { x = c.x, a = c.a, u = c.u, p = c.p, l = c.l, sets = c.sets, carried = true }
+    end
+  end
+  db.queue.carry = {}
 end
 
 -- Seated clock ---------------------------------------------------------------------------------------
@@ -317,6 +337,7 @@ function S.tick(db, now, ctx, env)
       function(slot, factor) Picker.rescale(env.byId, slot, factor) end, double)
     local day = History.day(db, dayKey)
     day.f.earn = day.f.earn + 1
+    if created then attachCarry(db, it, now, env) end
     if created or merged or wasFlight then db.nudge.fresh = true end
     push(acts, { t = "feat", item = it, flavor = flavor, merged = merged, created = created })
     if double and created then
@@ -508,6 +529,26 @@ function S.skip(db, itemId, idx, now, env)
   return acts
 end
 
+-- Saves an untouched Feat exercise for the next Feat. Not for Walkabouts, not for an already saved (carried) slot, and
+-- at most S.CARRY_MAX waiting. Logged as "defer": neither done nor skipped.
+function S.defer(db, itemId, idx, now, env)
+  local acts = {}
+  local it = Queue.byId(db.queue, itemId)
+  local sl = it and it.slots[idx]
+  if not sl or it.k ~= "F" or sl.o ~= nil or sl.carried then return acts end
+  local carry = db.queue.carry
+  if #carry >= S.CARRY_MAX then return acts end
+  local dayKey = dayOf(db, now)
+  sl.o = "defer"
+  History.append(db, { t = now, d = dayKey, x = sl.x, k = kindOf(env, sl.x), a = sl.a, l = 0, o = "defer",
+                       s = "feat", p = sl.p, c = env.char, q = it.id })
+  carry[#carry + 1] = { x = sl.x, a = sl.a, u = sl.u, p = sl.p, l = sl.l, sets = sl.sets, t = now }
+  if Queue.finished(it) then finishItem(db, it, dayKey, acts, nil) end
+  db.nudge.ignored = 0
+  push(acts, { t = "defer", item = it, slot = idx })
+  return acts
+end
+
 function S.swap(db, itemId, idx, now, env)
   local it = Queue.byId(db.queue, itemId)
   if not it then return nil, "gone" end
@@ -573,6 +614,7 @@ function S.flightFeat(db, now, env)
     function(b, fl) return Picker.featSlots(P, s.feat.slots, b, fl) end,
     function(slot, factor) Picker.rescale(env.byId, slot, factor) end, false)
   it.flight = true
+  attachCarry(db, it, now, env)
   db.nudge.lastAt = now
   db.nudge.ignored = 0
   return { { t = "toast", w = Queue.get(db.queue, "W"), f = it, moment = "manual" } }

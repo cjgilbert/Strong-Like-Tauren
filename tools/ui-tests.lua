@@ -1297,6 +1297,49 @@ do
 end
 
 
+-- Save for next Feat ---------------------------------------------------------------------------------------------------
+print("-- save for next Feat")
+do
+  local function tipOf(f)
+    local lines = {}
+    local gt = _G.GameTooltip
+    gt.AddLine = function(_, t) lines[#lines + 1] = t end
+    gt.AddDoubleLine = function(_, a, b) lines[#lines + 1] = tostring(a) .. " " .. tostring(b) end
+    f._scripts.OnEnter(f)
+    gt.AddLine, gt.AddDoubleLine = nil, nil
+    return table.concat(lines, "\n")
+  end
+  boot()
+  local W = addWalk()
+  local F = addFeat()
+  ns.UI.Totem:Show(); ns.UI.refreshAll()
+  local wrow, krow = rowFor("Walkabout") or visibleRows()[1], rowFor("Kodo Squats")
+  click(wrow.skip)
+  local sm = _G.StrongLikeTaurenSkipMenu
+  check(sm._shown and not sm.btns[3]._shown, "Walkabout row: no 'Save for next Feat' entry")
+  sm:Hide()
+  click(krow.skip)
+  check(sm._shown and sm.btns[3]._shown and sm.btns[3]._text == "Save for next Feat", "Feat row: menu offers 'Save for next Feat'")
+  local pend = pendingCount()
+  click(sm.btns[3])
+  check(pendingCount() == pend - 1 and rowFor("Kodo Squats") == nil, "saving removes the row")
+  check(#ns.db.queue.carry == 1, "carry holds the saved exercise")
+  local tip = tipOf(ns.UI.Totem.frame.rage)
+  check(tip:find("Saved for next Feat: Kodo Squats", 1, true), "Rage tooltip lists the saved exercise (" .. tip .. ")")
+  -- the next created Feat shows the saved exercise as such
+  ns.Queue.remove(ns.db.queue, F.id)
+  ns.db.body.rage.v = 100
+  ns.db.body.rage.lastFeatAt = nil
+  ns.dispatch(ns.Scheduler.tick(ns.db, ns.now() + 10, ns.ctx, ns.env))
+  ns.UI.refreshAll()
+  local sr = rowFor("%(saved%)")
+  check(sr ~= nil and sr.name._text:find("Kodo Squats", 1, true), "next Feat row is marked (saved)")
+  click(sr.skip)
+  check(not _G.StrongLikeTaurenSkipMenu.btns[3]._shown, "a saved row cannot be saved again")
+  _G.StrongLikeTaurenSkipMenu:Hide()
+  check(not tipOf(ns.UI.Totem.frame.rage):find("Saved for next Feat", 1, true), "Rage tooltip: carry empty again")
+end
+
 print(("ui-tests: %d passed, %d failed"):format(passed, failed))
 print(failed == 0 and "UI TESTS OK" or ("UI TESTS: " .. failed .. " failure(s)"))
 os.exit(failed == 0 and 0 or 1)

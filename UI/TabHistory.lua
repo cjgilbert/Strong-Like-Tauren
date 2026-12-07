@@ -12,6 +12,7 @@ local ROW_H = 20
 
 local OUTCOME = {
   done = L["Done"], part = L["Partial"], skip = L["Skipped"], exp = L["Expired"], cred = L["Credited"],
+  defer = L["Saved for next Feat"],
 }
 local SOURCE = {
   walk = L["Walkabout"], feat = L["Feat"], man = L["Manual"], away = L["Away"], up = L["Got up"], move = L["Move"],
@@ -168,7 +169,7 @@ function History.refresh(root)
         r.t:SetText(U.date("%m-%d %H:%M", row.t))
         r.fullName = def and ns.Library.displayName(def) or tostring(row.x)
         r.x:SetText(r.fullName)
-        local amt = (row.o == "skip" or row.o == "exp" or row.o == "cred") and "-" or Kit.amountStr(def, row.a, row.k)
+        local amt = (row.o == "skip" or row.o == "exp" or row.o == "cred" or row.o == "defer") and "-" or Kit.amountStr(def, row.a, row.k)
         r.a:SetText(amt)
         r.o:SetText(OUTCOME[row.o] or tostring(row.o))
         local who = row.c and ns.DB.charName(db, row.c)

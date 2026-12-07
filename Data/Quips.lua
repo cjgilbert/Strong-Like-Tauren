@@ -47,6 +47,11 @@ ns.D.QUIPS = {
     L["No shame. The plains will wait."],
     L["Skipped. Leeroy would be proud. Maybe."],
   },
+  defer = {
+    L["Saved for your next Feat. The Rage remembers."],
+    L["Stored in the bank of gains."],
+    L["Not today. It will be waiting for you."],
+  },
   snooze = { -- %d = minutes
     L["Time is money, friend! Snoozed %d min."],
     L["Five more minutes, mon. (Okay, %d.)"],

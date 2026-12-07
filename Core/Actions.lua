@@ -170,6 +170,10 @@ function H.skip()
   ns.say(ns.quip("skip"))
 end
 
+function H.defer()
+  ns.say(ns.quip("defer"))
+end
+
 function H.daily()
   ns.say(ns.L["Daily complete: Earthmother's Calling!"])
   if ns.UI.Toast then ns.UI.Toast:Message(ns.L["Daily complete"], ns.L["Earthmother's Calling"], C.ICON) end
@@ -259,6 +263,10 @@ end)
 
 define("skip", function(itemId, idx)
   ns.dispatch(S.skip(ns.db, itemId, idx, ns.now(), ns.env))
+end)
+
+define("defer", function(itemId, idx)
+  ns.dispatch(S.defer(ns.db, itemId, idx, ns.now(), ns.env))
 end)
 
 define("swap", function(itemId, idx)

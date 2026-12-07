@@ -6,7 +6,7 @@ local C = {}
 ns.C = C
 
 C.SCHEMA = 3
-C.VERSION = "0.1.15"
+C.VERSION = "0.1.16"
 C.MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
 C.ICON = C.MEDIA .. "SLT_Icon"
 C.LOGO = C.MEDIA .. "SLT_Logo"

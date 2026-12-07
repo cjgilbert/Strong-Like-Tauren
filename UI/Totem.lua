@@ -135,17 +135,25 @@ end
 -- Skip is a tiny menu so "I did some..." (partial logging) is one visible click away.
 local function openSkipMenu(anchor, row)
   if not skipMenu then
-    skipMenu = buildMenu("StrongLikeTaurenSkipMenu", 100, nil, {
+    skipMenu = buildMenu("StrongLikeTaurenSkipMenu", 118, nil, {
       { "Skip", function(m)
         if m.itemId then ns.Do.skip(m.itemId, m.idx) end
       end },
       { "I did some...", function(m)
         if m.itemId and ns.UI.Prompts then ns.UI.Prompts:Partial(m.itemId, m.idx) end
       end },
+      { "Save for next Feat", function(m)
+        if m.itemId then ns.Do.defer(m.itemId, m.idx) end
+      end },
     })
   end
   skipMenu.itemId, skipMenu.idx = row.itemId, row.idx
-  openMenu(skipMenu, anchor)
+  -- "Save for next Feat" only for an untouched, not already saved Feat exercise while the carry has room.
+  local carry = ns.db and ns.db.queue and ns.db.queue.carry
+  local canSave = row.item and row.item.k == "F" and row.slot and not row.slot.carried and row.slot.o == nil
+    and carry and #carry < ns.Scheduler.CARRY_MAX
+  skipMenu.btns[3]:SetShown(canSave and true or false)
+  openMenu(skipMenu, anchor, canSave and 3 or 2)
 end
 
 -- Rows -------------------------------------------------------------------------------------------------------------------
@@ -247,7 +255,7 @@ local function layoutRow(r, i, e)
   r:ClearAllPoints()
   r:SetPoint("TOPLEFT", frame, "TOPLEFT", 6, -HEADER_H - (i - 1) * ROW_H)
   r.icon:SetTexture(def and def.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
-  r.name:SetText(def and (def.pun or def.name) or e.slot.x)
+  r.name:SetText((def and (def.pun or def.name) or e.slot.x) .. (e.slot.carried and " (saved)" or ""))
   local real = def and def.pun and def.pun ~= def.name and def.name or nil
   local amt = amountText(def, e.slot)
   r.kind:SetText(real and (real .. " \194\183 " .. amt) or (itemLabel(e.item) .. " \194\183 " .. amt))
@@ -590,6 +598,15 @@ function Tm:Init()
     end
     if st.rage >= 100 and st.featCooldown > 0 then
       lines[#lines + 1] = "Next Feat in " .. U.fmtDuration(st.featCooldown)
+    end
+    local carry = ns.db.queue.carry
+    if carry and #carry > 0 then
+      local names = {}
+      for _, c in ipairs(carry) do
+        local d = ns.env and ns.env.byId[c.x]
+        names[#names + 1] = (d and (d.pun or d.name) or c.x) .. " " .. ns.Library.amountText(d, c.a, "x")
+      end
+      lines[#lines + 1] = "Saved for next Feat: " .. table.concat(names, ", ")
     end
     return lines
   end)

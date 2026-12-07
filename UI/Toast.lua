@@ -34,7 +34,7 @@ local function slotText(sl)
   local name = def and (def.pun or def.name) or sl.x
   if def and def.pun and def.name and def.pun ~= def.name then name = name .. " (" .. def.name .. ")" end
   local amt = sl.walk and U.fmtClock(sl.a) or ns.Library.amountText(def, sl.a, "x")
-  return name .. " " .. amt
+  return name .. " " .. amt .. (sl.carried and " (saved)" or "")
 end
 
 -- The toast only remembers which items it was about (by id); what it lists always comes from the live queue.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.16
+
+- New: "Save for next Feat" in a Feat exercise's Skip... menu moves that exercise to your next Feat (marked "(saved)") instead of skipping it. Up to 3 can wait at once, a saved exercise can't be saved again, saves older than a day are dropped, and saving never counts as a skip. The Rage bar tooltip lists what's waiting.
+
 ## 0.1.15
 
 - New: starting a flight can offer an optional Bonus Feat of Strength to fill the wait. It uses no Rage and doesn't delay your next Feat, it's offered at most every 30 minutes, and declining costs nothing (Settings: Offer a bonus Feat when a flight starts).

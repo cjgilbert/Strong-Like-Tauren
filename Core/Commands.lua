@@ -94,6 +94,7 @@ function handlers.stats()
   else
     say("Today: nothing logged yet.")
   end
+  if #db.queue.carry > 0 then say(("Saved for the next Feat: %d."):format(#db.queue.carry)) end
   local st = ns.Progress.standing(db.prog.rep)
   local title = ns.Progress.title(db)
   if title then say(("Title: %s"):format(title.name)) end
